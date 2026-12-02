@@ -1,0 +1,31 @@
+{
+    "name": "softproidea/php-helpers",
+    "description": "Framework-agnostic PHP helpers: IDs and OTPs, dates and time ranges, geo and geofencing, tiered pricing, phone numbers and strings.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["helpers", "utilities", "geofence", "haversine", "time-range", "pricing", "phone", "otp"],
+    "require": {
+        "php": "^8.1",
+        "ext-mbstring": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^10.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "Softproidea\\PhpHelpers\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Softproidea\\PhpHelpers\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable"
+}
