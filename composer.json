@@ -8,7 +8,11 @@
         "php": "^8.1",
         "ext-mbstring": "*"
     },
+    "suggest": {
+        "phpoffice/phpspreadsheet": "Required to use Softproidea\\PhpHelpers\\Excel\\SheetReader"
+    },
     "require-dev": {
+        "phpoffice/phpspreadsheet": "^5.12",
         "phpunit/phpunit": "^10.5"
     },
     "autoload": {

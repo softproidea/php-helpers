@@ -21,6 +21,8 @@ use Softproidea\PhpHelpers\{Ids, Dates, TimeRange, Geo, Pricing, Phone, Str};
 | [`Pricing`](#pricing) | tiered pricing, discounts, splits, formatting |
 | [`Phone`](#phone) | E.164 normalisation and masking |
 | [`Str`](#str) | names, slugs, masking, list parsing |
+| [`Excel\Text`](#excel) | clean and format spreadsheet text, amounts, ticks, date placeholders |
+| [`Excel\SheetReader`](#excel) | find rows and columns, read typed cell values (needs PhpSpreadsheet) |
 
 Invalid input throws `\InvalidArgumentException` unless a method says it returns `null` or `false`.
 
@@ -298,6 +300,82 @@ Str::startsWithAny('tel:94', ['sip:', 'tel:']); // true
 ```
 
 ---
+
+## Excel
+
+Helpers for reading messy spreadsheets. `Excel\Text` has no dependencies. `Excel\SheetReader` needs
+[`phpoffice/phpspreadsheet`](https://phpspreadsheet.readthedocs.io): `composer require phpoffice/phpspreadsheet`.
+
+```php
+use Softproidea\PhpHelpers\Excel\{Text, SheetReader};
+use PhpOffice\PhpSpreadsheet\IOFactory;
+```
+
+### `Excel\Text`
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `Text::clean(?string $text)` | `string` | Fix non-breaking spaces, line breaks, `�`, `’` and `❌`, then trim |
+| `Text::collapse(?string $text)` | `string` | `clean()` plus runs of whitespace collapsed to one space |
+| `Text::capitalizeFirst(?string $text)` | `?string` | Trim and upper-case the first character. Blank input is returned unchanged |
+| `Text::title(?string $title)` | `?string` | `_` and `-` become spaces, cleaned and capitalised. Text containing `[A-B]` is returned as is |
+| `Text::isNumeric(?string $text)` | `bool` | Is the text a number? (`"1,000"` is not) |
+| `Text::toFloat(mixed $value)` | `float` | Lenient float, `0.0` for anything that isn't a number. Commas are removed |
+| `Text::parseNumber(?string $value)` | `int\|float\|string` | `"1,234.5"` gives `1234.5`. Empty or `-` gives `"-"`. Other text is returned unchanged |
+| `Text::formatAmount(string\|int\|float\|null $value)` | `?string` | Thousands separators, up to 16 decimals, trailing zeros removed. Numeric strings stay exact |
+| `Text::numberToString(float $number, int $precision = 5)` | `string` | Plain string, never scientific notation, whole numbers lose decimals |
+| `Text::isTicked(?string $value, string $pattern = ...)` | `bool` | `√ ✓ ✔ v a yes y true`, case-insensitive. Pass your own regex to change what counts |
+| `Text::hasDatePlaceholder(?string $title)` | `bool` | `true` if a heading still has `<DD/MM>`, `[YEAR]`, `.....`, `M/Y`, a trailing `as at` and so on |
+| `Text::isAllowedSheetName(?string $name, array $allowed)` | `bool` | Case-insensitive, trimmed |
+
+```php
+Text::title('net_profit-x');            // "Net profit x"
+Text::formatAmount('1234567.500');      // "1,234,567.5"
+Text::parseNumber('1,234');             // 1234
+Text::hasDatePlaceholder('As at <DD/MM>'); // true
+Text::isTicked('✓');                    // true
+```
+
+### `Excel\SheetReader`
+
+Wrap one worksheet. **Rows and columns are zero-based** (row 0 is Excel row 1, column 0 is column A) and "not found" is `-1` or `null`.
+
+```php
+$sheet = IOFactory::load('report.xlsx')->getSheetByName('Balance Sheet');
+$reader = new SheetReader($sheet, ['dateFormat' => 'Y-m-d', 'precision' => 5, 'strict' => false]);
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `dateFormat` | `m/d/Y` | PHP date format for date cells |
+| `precision` | `5` | Decimals kept when reading numbers |
+| `strict` | `false` | `true` throws `\RuntimeException` (with sheet, row and column) for unreadable cells instead of returning `"ERROR"` |
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `text(int $row, int $col)` | `string` | Cell as Excel displays it (number formats applied), whitespace cleaned |
+| `value(int $row, int $col)` | `string` | Typed value as a clean string: dates formatted, numbers rounded, formulas calculated, booleans `true`/`false`, Excel errors become `"ERROR"` |
+| `date(int $row, int $col)` | `?DateTimeImmutable` | Date cell, or `null` if empty or not a date |
+| `columnHeader(int $col, int $headerRow = 0)` | `string` | `"Net Profit"` gives `"NET_PROFIT"`, or `COLUMN_<n>` if empty |
+| `isEmptyRow(int $row)` | `bool` | No non-blank cell on the row |
+| `firstValueInRow(int $row, int $startCol = 0)` | `?string` | First non-empty value from `$startCol` |
+| `findColumn(string $text, int $fromRow = 0, ?int $toRow = null, string $mode = CONTAINS)` | `int` | Column of the first matching cell |
+| `findHeaderColumn(string $text, int $headerRows = 5, string $mode = CONTAINS)` | `int` | Same, limited to the first rows |
+| `findRow(string $text, int $fromRow = 0, ?int $maxCol = null, string $mode = CONTAINS)` | `int` | Row of the first matching cell |
+| `findSectionStart(string $sectionName, int $maxCol)` | `int` | Row where a named section starts |
+| `findNextSectionRow(int $startRow, string $prefix, int $col = 0)` | `int` | Next row whose cell starts with `$prefix`, or last row + 1 if none |
+| `valueBelowLabel(int $startRow, string $label, int $col)` | `?string` | Find a label within 10 rows, return the value directly under it |
+| `lastRow()` / `lastColumn(int $row)` | `int` | Index of the last row with data / last column on a row |
+| `sheet()` | `Worksheet` | The wrapped worksheet |
+
+Match modes (constants on `SheetReader`): `CONTAINS` (default), `STARTS_WITH`, `EXACT`. All are case-insensitive and ignore surrounding spaces.
+
+```php
+$col = $reader->findHeaderColumn('net profit');       // 1
+$row = $reader->findSectionStart('Assets', 3);        // 10
+$reader->value($row + 1, $col);                       // "99"
+$reader->valueBelowLabel(10, 'Total', 4);             // value under the "Total" label
+```
 
 ## Development
 
